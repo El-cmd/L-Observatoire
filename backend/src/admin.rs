@@ -1,4 +1,4 @@
-//! Administration page: who used L'Observatoire over a period, account by account, and a journal of what happened.
+//! Administration page: who used L'Observatoire over any range of time, account by account, and a journal of what happened.
 //! Only counts and dates: never the content of a message, a title or a file name.
 use crate::{App, Error, session};
 use axum::{
@@ -11,12 +11,15 @@ use sqlx::FromRow;
 
 type Time = chrono::DateTime<chrono::Utc>;
 
-/// The longest journal sent to the page; older events of the period are left out.
-const MAX_EVENTS: i64 = 300;
+/// The longest journal sent to the page; older events of the range are left out.
+const MAX_EVENTS: i64 = 1000;
 
+/// From `debut` (included) to `fin` (excluded), any moment chosen on the page. Without `debut`: since midnight in
+/// Paris, where the accounts live; without `fin`: until now.
 #[derive(Deserialize)]
-pub struct Period {
-    periode: Option<String>,
+pub struct Range {
+    debut: Option<Time>,
+    fin: Option<Time>,
 }
 
 #[derive(Serialize, FromRow)]
@@ -73,62 +76,65 @@ pub fn device(headers: &HeaderMap) -> String {
 pub async fn activity(
     State(app): State<App>,
     headers: HeaderMap,
-    Query(period): Query<Period>,
+    Query(range): Query<Range>,
 ) -> Result<Json<serde_json::Value>, Error> {
     let user = session(&app, &headers, false).await?;
     if !user.is_admin {
         return Err(Error(StatusCode::FORBIDDEN, "Réservé à l’administrateur.".into()));
     }
-    let periode = period.periode.unwrap_or_else(|| "jour".into());
-    // "jour": since midnight in Paris, where the accounts live; the other periods count back from now.
-    let since: Time = match periode.as_str() {
-        "jour" => sqlx::query_scalar("SELECT date_trunc('day', now() AT TIME ZONE 'Europe/Paris') AT TIME ZONE 'Europe/Paris'"),
-        "semaine" => sqlx::query_scalar("SELECT now()-interval '7 days'"),
-        "mois" => sqlx::query_scalar("SELECT now()-interval '30 days'"),
-        _ => return Err(Error::bad("Période inconnue.")),
+    let debut: Time = match range.debut {
+        Some(debut) => debut,
+        None => sqlx::query_scalar("SELECT date_trunc('day', now() AT TIME ZONE 'Europe/Paris') AT TIME ZONE 'Europe/Paris'")
+            .fetch_one(&app.db)
+            .await?,
+    };
+    // A minute ahead: what is being done right now is counted.
+    let fin = range.fin.unwrap_or_else(|| chrono::Utc::now() + chrono::Duration::minutes(1));
+    if fin <= debut {
+        return Err(Error::bad("La fin de la période doit être après son début."));
     }
-    .fetch_one(&app.db)
-    .await?;
     let accounts = sqlx::query_as::<_, Account>(
         "SELECT u.username, u.is_admin, u.recherche_web, u.created_at, u.last_seen_at,
-           (SELECT count(*) FROM logins l WHERE l.user_id=u.id AND l.created_at>=$1) AS logins,
-           (SELECT count(*) FROM conversations c WHERE c.user_id=u.id AND c.updated_at>=$1) AS conversations,
-           (SELECT count(*) FROM conversations c WHERE c.user_id=u.id AND c.created_at>=$1) AS new_conversations,
+           (SELECT count(*) FROM logins l WHERE l.user_id=u.id AND l.created_at>=$1 AND l.created_at<$2) AS logins,
+           (SELECT count(*) FROM conversations c WHERE c.user_id=u.id AND c.updated_at>=$1 AND c.updated_at<$2) AS conversations,
+           (SELECT count(*) FROM conversations c WHERE c.user_id=u.id AND c.created_at>=$1 AND c.created_at<$2) AS new_conversations,
            (SELECT count(*) FROM conversations c WHERE c.user_id=u.id) AS total_conversations,
-           (SELECT count(*) FROM attachments a WHERE a.user_id=u.id AND a.created_at>=$1 AND a.kind='image' AND a.generation IS NULL) AS images,
-           (SELECT count(*) FROM attachments a WHERE a.user_id=u.id AND a.created_at>=$1 AND a.kind='document') AS documents,
-           (SELECT count(*) FROM attachments a WHERE a.user_id=u.id AND a.created_at>=$1 AND a.kind='image' AND a.generation IS NOT NULL) AS creations,
-           (SELECT count(*) FROM videos v WHERE v.user_id=u.id AND v.created_at>=$1) AS videos,
-           (SELECT count(*) FROM feedback f WHERE f.user_id=u.id AND f.created_at>=$1) AS feedback
+           (SELECT count(*) FROM attachments a WHERE a.user_id=u.id AND a.created_at>=$1 AND a.created_at<$2 AND a.kind='image' AND a.generation IS NULL) AS images,
+           (SELECT count(*) FROM attachments a WHERE a.user_id=u.id AND a.created_at>=$1 AND a.created_at<$2 AND a.kind='document') AS documents,
+           (SELECT count(*) FROM attachments a WHERE a.user_id=u.id AND a.created_at>=$1 AND a.created_at<$2 AND a.kind='image' AND a.generation IS NOT NULL) AS creations,
+           (SELECT count(*) FROM videos v WHERE v.user_id=u.id AND v.created_at>=$1 AND v.created_at<$2) AS videos,
+           (SELECT count(*) FROM feedback f WHERE f.user_id=u.id AND f.created_at>=$1 AND f.created_at<$2) AS feedback
          FROM users u ORDER BY u.last_seen_at DESC NULLS LAST, u.username",
     )
-    .bind(since)
+    .bind(debut)
+    .bind(fin)
     .fetch_all(&app.db)
     .await?;
     let events = sqlx::query_as::<_, Event>(
         "SELECT * FROM (
            SELECT l.created_at AS at, u.username, 'connexion' AS kind, l.device AS detail, NULL::int AS messages, NULL::bool AS nouvelle
-             FROM logins l JOIN users u ON u.id=l.user_id WHERE l.created_at>=$1
+             FROM logins l JOIN users u ON u.id=l.user_id WHERE l.created_at>=$1 AND l.created_at<$2
            UNION ALL
            SELECT c.updated_at, u.username, 'conversation', '', jsonb_array_length(c.messages), c.created_at>=$1
-             FROM conversations c JOIN users u ON u.id=c.user_id WHERE c.updated_at>=$1
+             FROM conversations c JOIN users u ON u.id=c.user_id WHERE c.updated_at>=$1 AND c.updated_at<$2
            UNION ALL
            SELECT a.created_at, u.username,
                   CASE WHEN a.kind='document' THEN 'document' WHEN a.generation IS NOT NULL THEN 'creation' ELSE 'image' END, '', NULL, NULL
-             FROM attachments a JOIN users u ON u.id=a.user_id WHERE a.created_at>=$1 AND a.kind IN ('image','document')
+             FROM attachments a JOIN users u ON u.id=a.user_id WHERE a.created_at>=$1 AND a.created_at<$2 AND a.kind IN ('image','document')
            UNION ALL
            SELECT v.created_at, u.username, 'video', '', NULL, NULL
-             FROM videos v JOIN users u ON u.id=v.user_id WHERE v.created_at>=$1
+             FROM videos v JOIN users u ON u.id=v.user_id WHERE v.created_at>=$1 AND v.created_at<$2
            UNION ALL
            SELECT f.created_at, u.username, CASE WHEN f.rating>0 THEN 'avis_positif' ELSE 'avis_negatif' END, '', NULL, NULL
-             FROM feedback f JOIN users u ON u.id=f.user_id WHERE f.created_at>=$1
-         ) e ORDER BY at DESC LIMIT $2",
+             FROM feedback f JOIN users u ON u.id=f.user_id WHERE f.created_at>=$1 AND f.created_at<$2
+         ) e ORDER BY at DESC LIMIT $3",
     )
-    .bind(since)
+    .bind(debut)
+    .bind(fin)
     .bind(MAX_EVENTS)
     .fetch_all(&app.db)
     .await?;
-    Ok(Json(serde_json::json!({"periode": periode, "since": since, "accounts": accounts, "events": events, "max_events": MAX_EVENTS})))
+    Ok(Json(serde_json::json!({"debut": debut, "fin": fin, "accounts": accounts, "events": events, "max_events": MAX_EVENTS})))
 }
 
 #[cfg(test)]

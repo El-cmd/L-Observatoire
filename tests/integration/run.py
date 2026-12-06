@@ -913,9 +913,10 @@ class Integration(unittest.TestCase):
         dave = Client(); dave.login('dave')
         alice = Client(); alice.login()
         self.assertEqual(dave.call('/api/admin/activity')[0], 403)
-        self.assertEqual(alice.call('/api/admin/activity?periode=annee')[0], 400)
+        self.assertEqual(alice.call('/api/admin/activity?debut=2026-12-06T10:00:00Z&fin=2026-12-06T09:00:00Z')[0], 400)
+        self.assertEqual(alice.call('/api/admin/activity?debut=hier')[0], 400)
         dave.create('question-tres-secrete')
-        code, result, _ = alice.call('/api/admin/activity?periode=jour')
+        code, result, _ = alice.call('/api/admin/activity')
         self.assertEqual(code, 200, result)
         self.assertNotIn('question-tres-secrete', json.dumps(result))
         row = next(account for account in result['accounts'] if account['username'] == 'dave')
@@ -927,8 +928,12 @@ class Integration(unittest.TestCase):
         mine = [event for event in result['events'] if event['username'] == 'dave']
         self.assertIn('connexion', {event['kind'] for event in mine})
         self.assertIn((1, True), {(event['messages'], event['nouvelle']) for event in mine if event['kind'] == 'conversation'})
-        for periode in ('semaine', 'mois'):
-            self.assertEqual(alice.call('/api/admin/activity?periode='+periode)[0], 200)
+        # A range in the past: dave is listed, with nothing done in it.
+        code, past, _ = alice.call('/api/admin/activity?debut=2000-01-01T00:00:00Z&fin=2000-01-02T00:00:00Z')
+        self.assertEqual(code, 200, past)
+        row = next(account for account in past['accounts'] if account['username'] == 'dave')
+        self.assertEqual((row['logins'], row['conversations']), (0, 0))
+        self.assertEqual(past['events'], [])
 
 
 if __name__=='__main__':

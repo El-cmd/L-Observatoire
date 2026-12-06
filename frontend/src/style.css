@@ -176,9 +176,15 @@ button .context-ring{width:27px;height:27px;fill:none;stroke-width:2.2;transform
 .admin{max-width:980px}
 .admin .library-header{gap:6px}
 .account-panel button.active{background:#343434}
-.admin-periods{display:inline-flex;gap:4px;padding:4px;margin-bottom:18px;background:#141414;border:1px solid #2a2a2a;border-radius:10px}
-.admin-periods button{border:0;background:none;padding:8px 14px;border-radius:7px;font-size:13px;color:#aaa}
+.admin-range{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-bottom:18px}
+.admin-periods{display:inline-flex;flex-wrap:wrap;gap:4px;padding:4px;background:#141414;border:1px solid #2a2a2a;border-radius:10px}
+.admin-periods button{border:0;background:none;padding:8px 13px;border-radius:7px;font-size:13px;color:#aaa}
 .admin-periods button:hover{color:#eee}.admin-periods button.active{background:#2a2a2a;color:#f5f5f5}
+.admin-dates{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:13px;color:#888}
+.admin-dates input{margin-left:6px;padding:7px 9px;border-radius:8px;border:1px solid #2a2a2a;background:#141414;color:#ddd;font:inherit;color-scheme:dark}
+.admin-dates.active input{border-color:#4a4a4a;color:#f5f5f5}
+.admin-content.loading{opacity:.55;transition:opacity .2s}
+.admin-span{display:block;margin-top:4px;font-size:12px;color:#777}
 .admin-summary{margin:0 0 14px;font-size:14px;color:#bcbcbc}.admin-summary strong{color:#f0f0f0;font-weight:600}
 .admin-error{color:#efb4ab;font-size:13px}.admin-note{color:#777;font-size:12.5px;line-height:1.6}
 .admin-table-wrap{overflow-x:auto;background:#141414;border:1px solid #2a2a2a;border-radius:13px}
@@ -189,17 +195,22 @@ button .context-ring{width:27px;height:27px;fill:none;stroke-width:2.2;transform
 .admin-table tbody th{font-weight:500;color:#f0f0f0}
 .admin-table td.count{text-align:right;font-variant-numeric:tabular-nums;color:#e6e6e6}.admin-table thead th:nth-child(n+3){text-align:right}
 .admin-table td.none{color:#555}.admin-table td small{color:#888;font-size:11px}
-.admin-table tr.idle :is(th,.admin-seen){color:#777}
+.admin-table tr.idle :is(th,.admin-seen){opacity:.5}
 .admin-seen{color:#bcbcbc}
 .admin-badge{display:inline-block;margin-left:8px;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:600;background:#2b2045;color:#cdb8ff;vertical-align:1px}
 .admin-heading{margin:30px 0 4px;font-size:15px;font-weight:600;color:#f0f0f0}
 .admin-day h4{margin:18px 0 8px;font-size:12px;font-weight:500;color:#888}.admin-day h4::first-letter{text-transform:uppercase}
+.admin-user{display:inline-flex;align-items:center;gap:8px;color:var(--c,#f0f0f0);font-weight:500}
+.admin-dot{width:8px;height:8px;border-radius:50%;background:var(--c,#888);flex-shrink:0}
+.admin-kind{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:500;color:var(--c);background:color-mix(in srgb,var(--c) 15%,transparent);white-space:nowrap}
+.admin-kind b{font-weight:600;margin-left:3px}
+.admin-totals{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px;padding:0}
+.admin-what{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-width:0}.admin-detail{color:#9a9a9a}
 .admin-events{list-style:none;margin:0;padding:0;background:#141414;border:1px solid #2a2a2a;border-radius:13px}
-.admin-event{display:grid;grid-template-columns:52px minmax(90px,max-content) 1fr;gap:14px;padding:10px 16px;font-size:13.5px;color:#bcbcbc;border-bottom:1px solid #222}
+.admin-event{display:grid;grid-template-columns:52px minmax(120px,max-content) 1fr;align-items:center;gap:14px;padding:10px 16px;font-size:13.5px;color:#bcbcbc;border-bottom:1px solid #222}
 .admin-event:last-child{border-bottom:0}
-.admin-event time{color:#888;font-variant-numeric:tabular-nums}.admin-event .admin-user{color:#f0f0f0}
-.admin-event.connexion span:last-child{color:#9fcbff}.admin-event.avis_negatif span:last-child{color:#efb4ab}
-@media(max-width:760px){.admin{padding:10px 16px 40px}.admin-event{grid-template-columns:44px 1fr;gap:4px 10px}.admin-event span:last-child{grid-column:2}}
+.admin-event time{color:#888;font-variant-numeric:tabular-nums}
+@media(max-width:760px){.admin{padding:10px 16px 40px}.admin-event{grid-template-columns:44px 1fr;gap:4px 10px}.admin-what{grid-column:2}.admin-dates label{display:flex;align-items:center;justify-content:space-between;width:100%}}
 .library{flex:1;overflow-y:auto;padding:10px 30px 30px;width:100%;align-self:stretch}
 .library-header{display:flex;align-items:center;gap:18px;margin-bottom:22px}
 .library-header h2{font-size:20px;font-weight:500;margin:0;flex:1}
