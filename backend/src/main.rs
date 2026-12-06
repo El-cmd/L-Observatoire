@@ -1,3 +1,4 @@
+mod admin;
 mod attachments;
 mod auth;
 mod chat;
@@ -106,8 +107,14 @@ pub async fn session(app: &App, headers: &HeaderMap, write: bool) -> Result<auth
     let token =
         auth::cookie_token(headers, app.config.secure_cookie).ok_or_else(Error::unauthorized)?;
     let found = sqlx::query_as::<_, auth::Session>(
-        "SELECT s.token_hash,s.csrf_token,u.id AS user_id,u.username,u.is_admin,u.recherche_web FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now()"
+        "SELECT s.token_hash,s.csrf_token,u.id AS user_id,u.username,u.is_admin,u.recherche_web,
+           (u.last_seen_at IS NULL OR u.last_seen_at<now()-interval '5 minutes') AS stale
+         FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now()"
     ).bind(auth::digest(&token)).fetch_optional(&app.db).await?.ok_or_else(Error::unauthorized)?;
+    // Last visit, for the administration page: written at most every 5 minutes per account.
+    if found.stale {
+        sqlx::query("UPDATE users SET last_seen_at=now() WHERE id=$1").bind(found.user_id).execute(&app.db).await?;
+    }
     if write {
         auth::verify_origin(app, headers)?;
         use subtle::ConstantTimeEq;
@@ -283,6 +290,7 @@ async fn main() -> Result<()> {
         .route("/api/health", get(health))
         .route("/api/auth/login", post(auth::login).layer(DefaultBodyLimit::max(8192)))
         .route("/api/auth/me", get(auth::me))
+        .route("/api/admin/activity", get(admin::activity))
         .route("/api/auth/logout", post(auth::logout))
         .route("/api/auth/password", put(auth::change_password).layer(DefaultBodyLimit::max(8192)))
         .route("/api/conversations", get(chat::list).post(chat::create))

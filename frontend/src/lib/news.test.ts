@@ -17,6 +17,7 @@ describe('news', () => {
     const reserved = NEWS.filter(item => item.reserve === 'recherche_web');
     expect(reserved.length).toBeGreaterThan(0);
     expect(newsFor(user).some(item => item.reserve)).toBe(false);
-    expect(newsFor({...user, recherche_web: true}).length).toBe(NEWS.length);
+    expect(newsFor({...user, recherche_web: true}).some(item => item.reserve === 'is_admin')).toBe(false);
+    expect(newsFor({...user, recherche_web: true, is_admin: true}).length).toBe(NEWS.length);
   });
 });

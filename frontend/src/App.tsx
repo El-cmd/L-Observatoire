@@ -10,6 +10,7 @@ import {ImageViewer} from './components/ImageViewer';
 import {DocumentViewer} from './components/DocumentViewer';
 import {LibraryView} from './components/LibraryView';
 import {NewsView} from './components/NewsView';
+import {AdminView} from './components/AdminView';
 import {ImageStudio} from './components/ImageStudio';
 import {VideoStudio} from './components/VideoStudio';
 import {VideoViewer} from './components/VideoViewer';
@@ -28,6 +29,8 @@ export default function App() {
   const [library, setLibrary] = useState<'closed' | 'browse' | 'pick'>('closed');
   const [viewer, setViewer] = useState<AttachmentRef | null>(null);
   const [news, setNews] = useState(false);
+  // Administration page, for the administrator only (see the menu of the account).
+  const [admin, setAdmin] = useState(false);
   // Images tab: creates images into the library; replaces the conversation like the library.
   const [studio, setStudio] = useState(false);
   // Video tab, and the image chosen with "Animer" in the Images tab.
@@ -39,32 +42,33 @@ export default function App() {
   // Followed wherever the user is: the end of a video is announced from any page.
   const videos = useVideos(chat.video, userId, () => {void chat.loadLibrary();});
   useEffect(() => {
-    setSidebarOpen(false); setPasswordOpen(false); setLibrary('closed'); setViewer(null); setNews(false); setStudio(false); setVideoTab(false); setAnimate(null);
+    setSidebarOpen(false); setPasswordOpen(false); setLibrary('closed'); setViewer(null); setNews(false); setAdmin(false); setStudio(false); setVideoTab(false); setAnimate(null);
     setUnreadNews(chat.auth ? hasUnreadNews(chat.auth.user) : false);
   }, [userId, searcher]);
   useEffect(() => {
     function key(event: KeyboardEvent) {
       if (event.key === 'Escape') setSidebarOpen(false);
-      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'n') {event.preventDefault(); setLibrary('closed'); setNews(false); setStudio(false); setVideoTab(false); void chat.newChat();}
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'n') {event.preventDefault(); setLibrary('closed'); setNews(false); setAdmin(false); setStudio(false); setVideoTab(false); void chat.newChat();}
     }
     document.addEventListener('keydown', key); return () => document.removeEventListener('keydown', key);
   }, [chat.newChat]);
   if (!chat.auth) return <Login initializing={chat.initializing} pending={chat.signingIn} error={chat.loginError} onLogin={chat.login}/>;
-  const empty = library === 'closed' && !news && !studio && !videoTab && !chat.current?.messages.length;
+  const empty = library === 'closed' && !news && !admin && !studio && !videoTab && !chat.current?.messages.length;
   // The chosen image waits above the input: the user only has to type the question.
   const askAbout = () => document.getElementById('prompt')?.focus();
   const page = studio ? 'Images' : videoTab ? 'Vidéo' : library === 'pick' ? 'Choisir dans la bibliothèque' : library !== 'closed' ? 'Bibliothèque' : null;
   return <>
     <div className="app" id="chat-app">
       <Sidebar user={chat.auth.user} chats={chat.chats} activity={chat.activity} currentId={chat.current?.id} libraryOpen={library === 'browse'} imagesOpen={studio}
-        onLibrary={() => {setNews(false); setStudio(false); setVideoTab(false); setLibrary('browse'); setSidebarOpen(false);}}
-        onImages={() => {setNews(false); setLibrary('closed'); setVideoTab(false); setStudio(true); setSidebarOpen(false);}}
+        onLibrary={() => {setNews(false); setAdmin(false); setStudio(false); setVideoTab(false); setLibrary('browse'); setSidebarOpen(false);}}
+        onImages={() => {setNews(false); setAdmin(false); setLibrary('closed'); setVideoTab(false); setStudio(true); setSidebarOpen(false);}}
         videoOpen={videoTab} videoBusy={videos.config?.videos.some(isOpen) ?? false}
-        onVideo={() => {setNews(false); setLibrary('closed'); setStudio(false); setVideoTab(true); setSidebarOpen(false); void videos.reload();}} newsOpen={news} unreadNews={unreadNews}
-        onNews={() => {setLibrary('closed'); setStudio(false); setVideoTab(false); setNews(true); setSidebarOpen(false); markNewsRead(chat.auth!.user); setUnreadNews(false);}} open={sidebarOpen} collapsed={sidebarCollapsed}
+        onVideo={() => {setNews(false); setAdmin(false); setLibrary('closed'); setStudio(false); setVideoTab(true); setSidebarOpen(false); void videos.reload();}} newsOpen={news} unreadNews={unreadNews}
+        adminOpen={admin} onAdmin={() => {setLibrary('closed'); setStudio(false); setVideoTab(false); setNews(false); setAdmin(true); setSidebarOpen(false);}}
+        onNews={() => {setLibrary('closed'); setStudio(false); setVideoTab(false); setAdmin(false); setNews(true); setSidebarOpen(false); markNewsRead(chat.auth!.user); setUnreadNews(false);}} open={sidebarOpen} collapsed={sidebarCollapsed}
         navigating={chat.navigating} canImport={chat.canImport} importing={chat.importing} onClose={() => {if (innerWidth <= 760) setSidebarOpen(false); else setSidebarCollapsed(true);}}
-        onNew={() => {setLibrary('closed'); setNews(false); setStudio(false); setVideoTab(false); void chat.newChat().then(() => setSidebarOpen(false));}}
-        onSelect={id => {setLibrary('closed'); setNews(false); setStudio(false); setVideoTab(false); void chat.openChat(id).then(() => setSidebarOpen(false));}}
+        onNew={() => {setLibrary('closed'); setNews(false); setAdmin(false); setStudio(false); setVideoTab(false); void chat.newChat().then(() => setSidebarOpen(false));}}
+        onSelect={id => {setLibrary('closed'); setNews(false); setAdmin(false); setStudio(false); setVideoTab(false); void chat.openChat(id).then(() => setSidebarOpen(false));}}
         onRename={(id, title) => {void chat.renameChat(id, title);}} onDelete={id => {void chat.deleteChat(id);}} onImport={() => {void chat.importLegacy();}}
         onPassword={() => setPasswordOpen(true)} onLogout={() => {void chat.logout();}}/>
       <button id="sidebar-backdrop" className="sidebar-backdrop" aria-label="Fermer les conversations" tabIndex={-1} onClick={() => setSidebarOpen(false)}/>
@@ -77,9 +81,9 @@ export default function App() {
           {!studio && !videoTab && library === 'closed' && <button id="ephemeral-toggle" type="button" className={`icon-button ephemeral-toggle${chat.ephemeral ? ' active' : ''}`} aria-pressed={chat.ephemeral}
             aria-label={chat.ephemeral ? 'Quitter le chat éphémère' : 'Ouvrir un chat éphémère, qui n’est pas enregistré'}
             title={chat.ephemeral ? 'Quitter le chat éphémère' : 'Chat éphémère : rien n’est enregistré'}
-            onClick={() => {setNews(false); void chat.toggleEphemeral();}}><Icon name="ephemeral"/></button>}<span id="connection" className="sr-only" role="status">{chat.navigating ? 'Chargement…' : chat.auth.configured ? 'API configurée' : 'Configuration requise'}</span>
+            onClick={() => {setNews(false); setAdmin(false); void chat.toggleEphemeral();}}><Icon name="ephemeral"/></button>}<span id="connection" className="sr-only" role="status">{chat.navigating ? 'Chargement…' : chat.auth.configured ? 'API configurée' : 'Configuration requise'}</span>
         </header>
-        {news ? <NewsView items={newsFor(chat.auth.user)} onClose={() => setNews(false)}/> : studio ? <ImageStudio userId={chat.auth.user.id} library={chat.library}
+        {admin && chat.auth.user.is_admin ? <AdminView load={chat.adminActivity} onClose={() => setAdmin(false)}/> : news ? <NewsView items={newsFor(chat.auth.user)} onClose={() => setNews(false)}/> : studio ? <ImageStudio userId={chat.auth.user.id} library={chat.library}
           loadConfig={chat.creationConfig} improvePrompt={chat.improvePrompt} createImage={chat.createImage} cutoutImage={chat.cutoutImage} voteImage={chat.voteImage} uploadImage={chat.uploadImage} styles={chat.styles} onLoad={() => {void chat.loadLibrary();}}
           onOpen={setViewer} onDelete={id => {void chat.deleteImage(id);}} removed={chat.removedImages}
           onStartChat={image => {setStudio(false); void chat.newChat().then(() => {chat.addFromLibrary([image]); askAbout();});}}

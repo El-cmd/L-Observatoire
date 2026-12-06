@@ -27,6 +27,8 @@ pub struct Session {
     pub is_admin: bool,
     /// May use the web search (button Web of the composer).
     pub recherche_web: bool,
+    /// The account was last seen more than 5 minutes ago (see `session`, which then records the visit).
+    pub stale: bool,
 }
 
 #[derive(FromRow)]
@@ -210,6 +212,8 @@ pub async fn login(
     let token = random_token();
     let csrf = random_token();
     sqlx::query("INSERT INTO sessions(token_hash,user_id,csrf_token,expires_at) VALUES($1,$2,$3,now()+interval '24 hours')").bind(digest(&token)).bind(user.id).bind(&csrf).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO logins(user_id,device) VALUES($1,$2)").bind(user.id).bind(crate::admin::device(&headers)).execute(&mut *tx).await?;
+    sqlx::query("UPDATE users SET last_seen_at=now() WHERE id=$1").bind(user.id).execute(&mut *tx).await?;
     sqlx::query("DELETE FROM login_limits WHERE key_hash=$1")
         .bind(digest(&format!("user:{username}")))
         .execute(&mut *tx)

@@ -905,6 +905,31 @@ class Integration(unittest.TestCase):
         finally:
             compose('start', 'orchestrateur', stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
+    def test_15_administration_is_reserved_and_never_shows_content(self):
+        # alice was the first account: she is the administrator.
+        self.assertEqual(Client().call('/api/admin/activity')[0], 401)
+        # An account of its own (earlier tests change bob's password and log the shared clients out).
+        compose('exec', '-T', 'backend', '/app/observatoire', 'create-user', input=json.dumps({'username': 'dave', 'password': PASSWORD}).encode(), stdout=subprocess.DEVNULL)
+        dave = Client(); dave.login('dave')
+        alice = Client(); alice.login()
+        self.assertEqual(dave.call('/api/admin/activity')[0], 403)
+        self.assertEqual(alice.call('/api/admin/activity?periode=annee')[0], 400)
+        dave.create('question-tres-secrete')
+        code, result, _ = alice.call('/api/admin/activity?periode=jour')
+        self.assertEqual(code, 200, result)
+        self.assertNotIn('question-tres-secrete', json.dumps(result))
+        row = next(account for account in result['accounts'] if account['username'] == 'dave')
+        self.assertFalse(row['is_admin'])
+        self.assertEqual(row['logins'], 1)
+        self.assertGreaterEqual(row['new_conversations'], 1)
+        self.assertIsNotNone(row['last_seen_at'])
+        self.assertTrue(next(account for account in result['accounts'] if account['username'] == 'alice')['is_admin'])
+        mine = [event for event in result['events'] if event['username'] == 'dave']
+        self.assertIn('connexion', {event['kind'] for event in mine})
+        self.assertIn((1, True), {(event['messages'], event['nouvelle']) for event in mine if event['kind'] == 'conversation'})
+        for periode in ('semaine', 'mois'):
+            self.assertEqual(alice.call('/api/admin/activity?periode='+periode)[0], 200)
+
 
 if __name__=='__main__':
     success=False

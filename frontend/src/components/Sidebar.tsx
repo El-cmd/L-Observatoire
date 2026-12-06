@@ -3,11 +3,13 @@ import type {Activity, Conversation, User} from '../types';
 import {Icon} from './Icon';
 import {install, useInstallPrompt} from '../hooks/useInstall';
 
-export function Sidebar({user, chats, activity, currentId, libraryOpen, imagesOpen, onImages, videoOpen, onVideo, videoBusy, newsOpen, unreadNews, open, collapsed, navigating, canImport, importing, onClose, onNew, onLibrary, onNews,
+export function Sidebar({user, chats, activity, currentId, libraryOpen, imagesOpen, onImages, videoOpen, onVideo, videoBusy, newsOpen, adminOpen, onAdmin, unreadNews, open, collapsed, navigating, canImport, importing, onClose, onNew, onLibrary, onNews,
   onSelect, onRename, onDelete, onImport, onPassword, onLogout}: {
   user: User; chats: Conversation[]; activity: Record<string, Activity>; currentId?: string; libraryOpen: boolean; onLibrary: () => void; imagesOpen: boolean; onImages: () => void;
   /** Video tab; `videoBusy`: a video of the account is waiting or being made. */
-  videoOpen: boolean; onVideo: () => void; videoBusy: boolean; newsOpen: boolean; unreadNews: boolean; onNews: () => void; open: boolean; collapsed: boolean; navigating: boolean;
+  videoOpen: boolean; onVideo: () => void; videoBusy: boolean; newsOpen: boolean; unreadNews: boolean; onNews: () => void;
+  /** Administration page, offered to the administrator only. */
+  adminOpen: boolean; onAdmin: () => void; open: boolean; collapsed: boolean; navigating: boolean;
   canImport: boolean; importing: boolean; onClose: () => void; onNew: () => void;
   onSelect: (id: string) => void; onRename: (id: string, title: string) => void; onDelete: (id: string) => void; onImport: () => void;
   onPassword: () => void; onLogout: () => void;
@@ -46,7 +48,7 @@ export function Sidebar({user, chats, activity, currentId, libraryOpen, imagesOp
     <div className="history-label">Conversations</div>
     <div className="history" id="history" aria-label="Historique des conversations">
       {!visible.length && <p className="history-empty">Vos conversations apparaîtront ici.</p>}
-      {visible.map(chat => <div className={`history-row${chat.id === currentId && !libraryOpen && !imagesOpen && !videoOpen && !newsOpen ? ' active' : ''}`} key={chat.id}>
+      {visible.map(chat => <div className={`history-row${chat.id === currentId && !libraryOpen && !imagesOpen && !videoOpen && !newsOpen && !adminOpen ? ' active' : ''}`} key={chat.id}>
         {editing === chat.id
           ? <input className="history-rename" aria-label="Nouveau titre de la conversation" maxLength={80} autoFocus value={draft}
               onChange={event => setDraft(event.target.value)} onFocus={event => event.target.select()} onBlur={() => finishRename(chat)}
@@ -65,6 +67,7 @@ export function Sidebar({user, chats, activity, currentId, libraryOpen, imagesOp
       <div id="account-panel" className="account-panel" hidden={!accountOpen}>
         <button id="import-legacy" type="button" hidden={!canImport} disabled={importing} onClick={() => {setAccountOpen(false); onImport();}}>Importer les anciens chats de ce navigateur</button>
         <button id="install-app" type="button" hidden={!installable} onClick={() => {setAccountOpen(false); void install();}}>Installer l’application</button>
+        {user.is_admin && <button id="admin-link" type="button" className={adminOpen ? 'active' : ''} onClick={() => {setAccountOpen(false); onAdmin();}}>Administration</button>}
         <button id="change-password" type="button" onClick={() => {setAccountOpen(false); onPassword();}}>Changer mon mot de passe</button>
         <button id="logout" type="button" onClick={() => {setAccountOpen(false); onLogout();}}>Se déconnecter</button>
       </div>
